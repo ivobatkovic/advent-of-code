@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 import argparse
+import copy
 import pytest
 import time
 
 
 class Intcode:
 
-    def __init__(self, prog):
-        self.prog = prog
+    def __init__(self, prog, input_list=[]):
+        self.memory = prog
         self.i = 0
         self.output = 0
+        self.input_list = input_list
+        self.reset()
 
-    def __call__(self, input_list=[1]):
+    def __call__(self, input_list=[]):
         return self.run(input_list)
 
     def get_opcodes(self):
@@ -41,13 +44,14 @@ class Intcode:
         return val if mode else self.prog[val]
 
     def run(self, input_list):
+        self.input_list = input_list[::-1] + self.input_list
 
         while True:
 
             op, mode1, mode2 = self.get_opcodes()
 
             if op == 99:
-                return self.output
+                return True, self.output
 
             if op == 1 or op == 2 or op == 7 or op == 8:
                 val1 = self.get_value(self.i + 1, mode1)
@@ -57,15 +61,21 @@ class Intcode:
                 self.prog[dst] = self.operate(op, val1, val2)
                 self.i += 4
             elif op == 3:
-                self.prog[self.prog[self.i + 1]] = input_list.pop()
+                self.prog[self.prog[self.i + 1]] = self.input_list.pop()
                 self.i += 2
             elif op == 4:
                 self.output = self.get_value(self.i + 1, mode1)
                 self.i += 2
+                return False, self.output
             elif op == 5 or op == 6:
                 val1 = self.get_value(self.i + 1, mode1)
                 val2 = self.get_value(self.i + 2, mode2)
                 self.i = self.operate(op, val1, val2)
+
+    def reset(self):
+        self.prog = copy.copy(self.memory)
+        self.i = 0
+        self.output = 0
 
 
 def transform_input(input_):
@@ -79,12 +89,24 @@ def read_input(file_name):
 
 def solve_part1(input_):
     inp = transform_input(input_)
-    return Intcode(inp)()
+
+    intcode = Intcode(inp, input_list=[1])
+
+    terminated = False
+    while not terminated:
+        terminated, out = intcode()
+    return out
 
 
 def solve_part2(input_, input_to_intcode=[5]):
     inp = transform_input(input_)
-    return Intcode(inp)(input_to_intcode)
+
+    intcode = Intcode(inp, input_list=input_to_intcode)
+
+    terminated = False
+    while not terminated:
+        terminated, out = intcode()
+    return out
 
 
 def parse_args():
@@ -116,13 +138,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-# @pytest.mark.parametrize(
-# "input1, output1", [("year2019/day5/data/test_input0.txt", 1)]
-# )
-# def testPart1(input1, output1):
-# assert solve_part1(read_input(input1)) == output1
 
 
 @pytest.mark.parametrize(
